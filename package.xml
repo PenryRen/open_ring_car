@@ -1,0 +1,16 @@
+<package format="2">
+  <name>open_ring_car</name>
+  <version>0.1.0</version>
+  <description>Calibrated timed motion and route capture for ROS1.</description>
+  <maintainer email="maintainer@example.com">open_ring_car maintainers</maintainer>
+  <license>Unspecified</license>
+  <buildtool_depend>catkin</buildtool_depend>
+  <depend>rospy</depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>cv_bridge</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-rospkg</exec_depend>
+</package>

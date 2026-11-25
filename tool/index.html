@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>地图测距工具</title>
+<style>
+  * { box-sizing: border-box }
+  :root { color-scheme: light; font-family: "Inter", "PingFang SC", "Microsoft YaHei", sans-serif; color: #172f2c; background: #f4f6f2 }
+  body { margin: 0 }
+  main { max-width: 1120px; margin: auto; padding: 32px 28px }
+  header { display: flex; align-items: center; gap: 13px; padding-bottom: 20px; border-bottom: 1px solid #ccd7ce; margin-bottom: 24px }
+  header svg { background: #174a40; color: white; padding: 8px; border-radius: 10px; width: 42px; height: 42px }
+  h1 { font-size: clamp(23px, 3vw, 32px); margin: 0; letter-spacing: -.04em }
+  h2 { font-size: 16px; margin: 0 }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 292px; align-items: start; gap: 20px }
+  section { border: 1px solid #d6ded7; background: #fff; border-radius: 14px; padding: 20px }
+  .map-head, .point { display: flex; justify-content: space-between; align-items: center; gap: 10px }
+  .map-head { margin-bottom: 16px }
+  .scale, footer, .coord { font-size: 13px; color: #53665f }
+  .map { display: block; width: 100%; height: auto; background: #000; cursor: crosshair; touch-action: manipulation }
+  footer { padding-top: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px }
+  aside { display: grid; gap: 16px }
+  .point { justify-content: flex-start; padding: 15px 0; border-bottom: 1px solid #e4eae4; font-size: 14px }
+  .coord { margin-left: auto; font-variant-numeric: tabular-nums }
+  .dot { width: 11px; height: 11px; border-radius: 50%; background: #00876d }
+  .end { background: #d47121 }
+  #status { color: #235748; font-size: 14px; line-height: 1.6; margin: 15px 0 }
+  button { cursor: pointer; background: #f0f5ef; color: #24483e; border: 1px solid #cbd9cf; border-radius: 8px; width: 100%; padding: 10px; font: inherit; font-size: 14px }
+  button:hover:enabled { background: #deebe0 }
+  button:disabled { opacity: .48; cursor: default }
+  .results { background: #173e35; border-color: #173e35; color: #fff }
+  .measurement { padding: 17px 0 0 }
+  .measurement + .measurement { border-top: 1px solid #436156; margin-top: 18px }
+  .metric { display: flex; align-items: baseline; gap: 7px; padding-top: 4px }
+  .metric strong { font: 500 36px/1.2 ui-monospace, monospace; font-variant-numeric: tabular-nums }
+  .axis, .unit, .dir { color: #c4dbcf; font-size: 13px }
+  .dir { margin-left: auto }
+  @media (max-width: 760px) {
+    main { padding: 18px 12px }
+    header { margin-bottom: 14px; padding-bottom: 14px }
+    .layout { grid-template-columns: 1fr; gap: 12px }
+    section { padding: 14px }
+    aside { gap: 12px }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 3v17h17M4 20 18 6" stroke-linecap="round"/><circle cx="18" cy="6" r="3" fill="#174a40"/></svg>
+    <h1>地图测距工具</h1>
+  </header>
+  <div class="layout">
+    <section>
+      <div class="map-head"><h2>场地地图</h2><span class="scale">4.2 m × 4.2 m</span></div>
+      <svg class="map" id="map" viewBox="0 0 1000 1000" tabindex="0" role="button" aria-label="在地图上选择测量点。也可用方向键移动光标，按回车选点。">
+        <image width="1000" height="1000" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA/0AAAP9CAAAAAD6VFK8AAAACXBIWXMAAAD6AAAA+gGwPyXsAAAFu2lUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSLvu78iIGlkPSJXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQiPz4gPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iQWRvYmUgWE1QIENvcmUgOS4xLWMwMDEgNzkuMTQ2Mjg5OSwgMjAyMy8wNi8yNS0yMDowMTo1NSAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIgeG1sbnM6eG1wTU09Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8iIHhtbG5zOnN0RXZ0PSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VFdmVudCMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIDI1LjIgKFdpbmRvd3MpIiB4bXA6Q3JlYXRlRGF0ZT0iMjAyNS0wOS0xMFQxOToxNzoxMiswODowMCIgeG1wOk1vZGlmeURhdGU9IjIwMjUtMDktMTNUMTQ6NDk6MjcrMDg6MDAiIHhtcDpNZXRhZGF0YURhdGU9IjIwMjUtMDktMTNUMTQ6NDk6MjcrMDg6MDAiIGRjOmZvcm1hdD0iaW1hZ2UvcG5nIiBwaG90b3Nob3A6Q29sb3JNb2RlPSIxIiB4bXBNTTpJbnN0YW5jZUlEPSJ4bXAuaWlkOmFiZTU4MjgxLWY4MmUtYjI0NC1iYTFlLTQ0OGI4M2YzYTU2NCIgeG1wTU06RG9jdW1lbnRJRD0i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" />
+        <path id="projection" fill="none" stroke="#6ef2ce" stroke-width="3" stroke-dasharray="8 6"/>
+        <path id="segment" fill="none" stroke="#6ef2ce" stroke-width="2"/>
+        <circle id="start" r="9" fill="#00876d" stroke="white" stroke-width="3" visibility="hidden"/>
+        <circle id="end" r="9" fill="#d47121" stroke="white" stroke-width="3" visibility="hidden"/>
+        <path id="cursor" d="M-16 0h32 M0 -16v32" fill="none" stroke="#ffdc67" stroke-width="3" visibility="hidden"/>
+      </svg>
+      <footer><span>左下角为原点</span><span>X 向右 →　Y 向上 ↑</span></footer>
+    </section>
+    <aside>
+      <section><h2>测量点</h2>
+        <div class="point"><span class="dot"></span>起点<span class="coord" id="start-coord">待选择</span></div>
+        <div class="point"><span class="dot end"></span>终点<span class="coord" id="end-coord">待选择</span></div>
+        <p id="status" role="status"></p>
+        <button id="reset" type="button" disabled>重新选点</button>
+      </section>
+      <section class="results" aria-live="polite"><h2>分轴距离</h2>
+        <div class="measurement"><span class="axis">X · 水平距离</span><div class="metric"><strong id="dx">—</strong><span class="unit">m</span><span class="dir" id="x-dir"></span></div></div>
+        <div class="measurement"><span class="axis">Y · 垂直距离</span><div class="metric"><strong id="dy">—</strong><span class="unit">m</span><span class="dir" id="y-dir"></span></div></div>
+      </section>
+    </aside>
+  </div>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const map = byId('map');
+  const sideMetres = 4.2;
+  const extent = map.viewBox.baseVal.width;
+  const toMetres = value => value * sideMetres / extent;
+  const clamp = value => Math.max(0, Math.min(extent, value));
+  let start = null;
+  let end = null;
+  let cursor = { x: extent / 2, y: extent / 2 };
+
+  function drawPoint(id, point) {
+    const marker = byId(id);
+    marker.setAttribute('visibility', point ? 'visible' : 'hidden');
+    if (point) {
+      marker.setAttribute('cx', point.x);
+      marker.setAttribute('cy', point.y);
+    }
+    byId(id + '-coord').textContent = point
+      ? '(' + toMetres(point.x).toFixed(3) + ', ' + toMetres(extent - point.y).toFixed(3) + ') m'
+      : '待选择';
+  }
+
+  function drawDistance(id, directionId, delta, positive, negative) {
+    const rounded = delta === null ? null : Number(toMetres(delta).toFixed(3));
+    byId(id).textContent = rounded === null ? '—' : Math.abs(rounded).toFixed(3);
+    byId(directionId).textContent = rounded === null ? '' : rounded === 0 ? '无偏移' : rounded > 0 ? positive : negative;
+  }
+
+  function render() {
+    drawPoint('start', start);
+    drawPoint('end', end);
+    const origin = end ? 'M ' + start.x + ' ' + start.y : '';
+    byId('projection').setAttribute('d', end ? origin + ' H ' + end.x + ' V ' + end.y : '');
+    byId('segment').setAttribute('d', end ? origin + ' L ' + end.x + ' ' + end.y : '');
+    drawDistance('dx', 'x-dir', end ? end.x - start.x : null, '向右', '向左');
+    drawDistance('dy', 'y-dir', end ? start.y - end.y : null, '向上', '向下');
+    byId('status').textContent = end ? '已完成测量。点击地图可调整终点。' : start ? '请在地图上选择终点。' : '请在地图上选择起点。';
+    byId('reset').disabled = !start;
+  }
+
+  function selectPoint(point) {
+    if (start) end = point;
+    else start = point;
+    render();
+  }
+
+  map.addEventListener('click', event => {
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(map.getScreenCTM().inverse());
+    cursor = { x: clamp(point.x), y: clamp(point.y) };
+    byId('cursor').setAttribute('visibility', 'hidden');
+    selectPoint(cursor);
+  });
+
+  function showCursor() {
+    byId('cursor').setAttribute('transform', 'translate(' + cursor.x + ' ' + cursor.y + ')');
+    byId('cursor').setAttribute('visibility', 'visible');
+  }
+  map.addEventListener('focus', showCursor);
+  map.addEventListener('blur', () => byId('cursor').setAttribute('visibility', 'hidden'));
+  map.addEventListener('keydown', event => {
+    const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const move = moves[event.key];
+    if (move) {
+      const step = event.shiftKey ? 10 : 1;
+      cursor = { x: clamp(cursor.x + move[0] * step), y: clamp(cursor.y + move[1] * step) };
+      showCursor();
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      selectPoint(cursor);
+    } else return;
+    event.preventDefault();
+  });
+  byId('reset').addEventListener('click', () => {
+    start = end = null;
+    render();
+    map.focus();
+  });
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+<launch>
+  <arg name="config" default="$(find open_ring_car)/config/motion.yaml"/>
+  <arg name="route" default="$(find open_ring_car)/config/route.yaml"/>
+  <node pkg="open_ring_car" type="run_route.py" name="open_ring_route" output="screen" required="true">
+    <param name="config" value="$(arg config)"/>
+    <param name="route" value="$(arg route)"/>
+  </node>
+</launch>

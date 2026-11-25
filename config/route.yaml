@@ -1,0 +1,28 @@
+steps:
+  - {type: move, direction: forward, distance_m: 1.2} #第一个红绿灯停止线
+  - {type: move, direction: forward, distance_m: 1.45} #a街区北面
+  - {type: move, direction: forward, distance_m: 0.65} #西北拐角
+  - {type: turn, angle_deg: 90}
+  - {type: move, direction: forward, distance_m: 1.24} #第一个丁字路口
+  - {type: turn, angle_deg: 90}
+  - {type: move, direction: forward, distance_m: 1.54}
+  - {type: turn, angle_deg: -90}
+  - {type: move, direction: forward, distance_m: 0.68}
+  - {type: move, direction: forward, distance_m: 1.37}
+  - {type: turn, angle_deg: -90}
+  - {type: move, direction: forward, distance_m: 1.5}
+  - {type: turn, angle_deg: -90}
+  - {type: move, direction: forward, distance_m: 1.48}
+  - {type: turn, angle_deg: -180}
+  - {type: move, direction: forward, distance_m: 1.48}
+  - {type: turn, angle_deg: 90}
+  - {type: move, direction: forward, distance_m: 2.76}
+  - {type: turn, angle_deg: -90}
+  - {type: move, direction: backward, distance_m: 0.53}
+  - {type: turn, angle_deg: -180}
+  - {type: move, direction: forward, distance_m: 0.91}
+  - {type: turn, angle_deg: -180}
+  - {type: move, direction: backward, distance_m: 0.61}
+  - {type: move, direction: backward, distance_m: 1.13}
+  - {type: turn, angle_deg: -90}
+  - {type: move, direction: backward, distance_m: 0.6}

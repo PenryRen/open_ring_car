@@ -1,0 +1,19 @@
+# 起点为停车线前的观察位置。过灯后在分岔口停车看牌。
+steps:
+  - type: wait_for_green
+    stable_frames: 3
+    timeout_s: 60  # 连续收不到新图像 60 秒后继续下一步
+    confidence: 0.4
+    roi: [0, 0, 1, 1]  # 本车道灯的区域，顺序为左、上、右、下
+  - {type: move, direction: forward, distance_m: 1.0}
+  - type: decide
+    stable_frames: 2
+    timeout_s: 15
+    default_angle_deg: -90  # 选路超时后右转；也可改用 default_branch: sign_left
+    confidence: 0.4
+    branches:
+      sign_left:     # 左侧有禁行牌，向右绕行
+        - {type: turn, angle_deg: -90}
+      sign_right:    # 右侧有禁行牌，向左绕行
+        - {type: turn, angle_deg: 90}
+  - {type: move, direction: forward, distance_m: 0.5}
