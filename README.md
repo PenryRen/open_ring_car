@@ -1,6 +1,6 @@
-# ROS1 定时运动与 IMU 转向修正
+# ROS1 定时运动、IMU 直行横漂与转向修正
 
-本项目是独立的 ROS1 Noetic catkin 包。推荐车上目录为 `~/open_ring_ws/src/open_ring_car/`。运行时通过 `/cmd_vel` 控制厂家底盘，平移标定读取 `/odom`，转向标定和路线航向修正读取 `/imu0`，拍照时读取 `/camera/color/image_raw`。
+本项目是独立的 ROS1 Noetic catkin 包。推荐车上目录为 `~/open_ring_ws/src/open_ring_car/`。运行时通过 `/cmd_vel` 控制厂家底盘，平移标定读取 `/odom`，直行横漂估计、转向标定和路线航向修正读取 `/imu0`，拍照时读取 `/camera/color/image_raw`。
 
 ## 首次部署
 
@@ -57,6 +57,8 @@ rosrun open_ring_car calibrate_turn.py cw
 平移按 `linear_distances_m` 中的目标距离试跑并复测，每个方向生成一条距离与发令时长的曲线。转弯先跑 1、2、3、4、5 s。样本没有覆盖目标时提示补测，使用单调分段线性插值反查时长。直线各距离、转弯 90° 和 180° 分别独立复测，使用配置误差判定。平移误差包含横漂。每个方向通过后写入 `~/.ros/open_ring_car/calibration.yaml`，记录实测曲线、各目标时长与复测误差。反馈误差衡量标定重复性；地面绝对精度需独立尺量或量角验证。
 
 左右转标定完成后，在车上运行 `rosrun open_ring_car calibrate_min_turn.py`。脚本每个方向提示一次，按回车后自动测完该方向的全部短转动作。测试范围、步长和允许误差在 `config/motion.yaml` 的 `min_turn` 中设置。两个方向均合格后，实测角度与对应时长写入同一份标定配置。详见[最小可转角测量](docs/标定步骤.md#4-测量最小可转角)。
+
+含前进或后退的路线还需要测量左右最小横移距离。在车上运行 `rosrun open_ring_car calibrate_min_strafe.py` 即可独立测量，可在常规左右横移标定之前进行。测试和修正共用 `min_strafe.speed_mps`，每侧按一次回车后连续试跑该侧所有档位。详见[最小横移距离测量](docs/标定步骤.md#5-测量直行修正用的最小横移距离)。
 
 ## 跑路线
 

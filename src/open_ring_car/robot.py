@@ -163,7 +163,7 @@ class Drive:
             self.pub.publish(Twist())
             time.sleep(0.025)
 
-    def hold(self, msg, seconds, check=None):
+    def hold(self, msg, seconds, check=None, update=None):
         start = time.monotonic()
         deadline = start + seconds
         while time.monotonic() < deadline:
@@ -171,18 +171,23 @@ class Drive:
                 raise RuntimeError('控制连接中断')
             if check:
                 check()
+            wake = min(time.monotonic() + self.period, deadline)
+            if update:
+                wake = min(wake, update(msg, deadline))
             self.pub.publish(msg)
-            time.sleep(max(0, min(self.period, deadline-time.monotonic())))
+            time.sleep(max(0, wake-time.monotonic()))
         return time.monotonic()-start
 
-    def move(self, direction, seconds, check=None):
+    def move(self, direction, seconds, check=None, *, magnitude=None, update=None):
         if not 0 < seconds <= self.cfg['max_action_s']:
             raise ValueError('动作时长无效或超过 max_action_s')
+        if magnitude is None:
+            magnitude = speed(self.cfg, direction)
         cmd = Twist()
         cmd.linear.x, cmd.linear.y, cmd.angular.z = (
-            axis * speed(self.cfg, direction) for axis in AXES[direction])
+            axis * magnitude for axis in AXES[direction])
         try:
-            elapsed = self.hold(cmd, seconds, check)
+            elapsed = self.hold(cmd, seconds, check, update)
         finally:
             self.stop()
         self.hold(Twist(), self.cfg['settle_s'], check)

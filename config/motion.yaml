@@ -11,6 +11,14 @@ min_turn:
   tolerance_deg: 3.0      # 同一档实测转角的最大值减最小值，允许等于容差
   motion_floor_deg: 0.5   # 实测转角须高于静止 IMU 抖动，可按实车调整
 max_turn_corrections: 8
+min_strafe:
+  speed_mps: 0.2             # 最小横移测试和直行横向修正共用的车身横向速度
+  start_s: 0.1
+  end_s: 0.5
+  step_s: 0.1
+  motion_floor_m: 0.005      # 每次沿指令方向的位移必须大于此值
+  tolerance_m: 0.005         # 同档三次实测距离允许的最大极差
+  accel_deadband_mps2: 0.05  # 扣除起步前静止偏置后，绝对值在此范围内按零积分
 
 cmd_topic: /cmd_vel
 odom_topic: /odom

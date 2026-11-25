@@ -1,6 +1,5 @@
 """Select repeatable turn pulses from paired IMU angles and measured drive times."""
-from decimal import Decimal
-
+from .minimum_motion import qualify, scan_times
 from .model import ANGLES, calibrated_row, duration, number, positive
 
 
@@ -20,14 +19,6 @@ def scan_settings(cfg):
     return settings
 
 
-def scan_times(settings):
-    start, end, step = (Decimal(str(settings[key])) for key in ('start_s', 'end_s', 'step_s'))
-    for i in range(int((end - start) // step) + 1):
-        yield float(start + i * step)
-    if (end - start) % step:
-        yield float(end)
-
-
 def validate_turn_calibrations(cfg, records):
     for direction in ('ccw', 'cw'):
         try:
@@ -39,15 +30,8 @@ def validate_turn_calibrations(cfg, records):
 
 
 def qualified_pulse(command_s, samples, elapsed_times, settings):
-    if len(samples) < settings['repeats'] or len(elapsed_times) != len(samples):
-        return None
-    trials = sorted((number(angle), positive(elapsed)) for angle, elapsed in zip(samples, elapsed_times))
-    spread = trials[-1][0] - trials[0][0]
-    if trials[0][0] <= settings['motion_floor_deg'] or spread > settings['tolerance_deg']:
-        return None
-    angle, measured_s = trials[(len(trials) - 1) // 2]
-    return dict(angle_deg=angle, seconds=measured_s, command_s=command_s, spread_deg=spread,
-                samples_deg=list(samples), elapsed_samples_s=list(elapsed_times))
+    return qualify(command_s, samples, elapsed_times, settings['repeats'],
+                   settings['motion_floor_deg'], settings['tolerance_deg'], 'angle_deg', 'deg')
 
 
 def correction_pulses(cfg, records):

@@ -11,6 +11,8 @@ import rospy
 from geometry_msgs.msg import Twist
 from sensor_msgs.msg import Image
 
+from open_ring_car.lateral import lateral_pulses, lateral_settings
+from open_ring_car.straight import move_straight
 from open_ring_car.model import plan, read_yaml
 from open_ring_car.minimum_turn import correction_pulses
 from open_ring_car.robot import Drive, Feedback, HeadingControl, settings
@@ -143,6 +145,9 @@ def main():
     records = read_yaml(path) if path.exists() else {}
     actions = plan(read_yaml(args.route)['steps'], cfg, records)
     kinds = action_kinds(actions)
+    if kinds.intersection(('forward', 'backward')):
+        strafe_scan = lateral_settings(cfg)
+        strafes = lateral_pulses(cfg, records, strafe_scan)
     if 'turn' in kinds:
         pulses = correction_pulses(cfg, records)
         limit = cfg.get('max_turn_corrections', 8)
@@ -195,6 +200,8 @@ def main():
                 rospy.loginfo('已保存 %s', target)
             elif kind == 'turn':
                 heading.turn(*value)
+            elif kind in ('forward', 'backward'):
+                move_straight(drive, kind, value, strafe_scan, strafes, heading.check if heading else None)
             else:
                 drive.move(kind, value, heading.check if heading else None)
     finally:
