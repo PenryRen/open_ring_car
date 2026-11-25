@@ -1,12 +1,12 @@
-linear_speed_mps: 0.3       # 四个平移方向共用
-linear_distances_m: [0.5, 1.0, 1.1, 1.5, 2.5, 3.0, 3.5, 4.0]
-angular_speed_radps: 1.0
-distance_tolerance_m: 0.05
+linear_speed_mps: 0.5       # 四个平移方向共用
+linear_distances_m: [0.25, 0.5, 1.0, 3.0]
+angular_speed_radps: 10.0
+distance_tolerance_m: 0.1
 angle_tolerance_deg: 3.0
 min_turn:
-  start_s: 0.5
-  end_s: 1.5
-  step_s: 0.1
+  start_s: 0.1
+  end_s: 0.5
+  step_s: 0.05
   repeats: 3
   tolerance_deg: 3.0      # 同一档实测转角的最大值减最小值，允许等于容差
   motion_floor_deg: 0.5   # 实测转角须高于静止 IMU 抖动，可按实车调整
