@@ -1,0 +1,53 @@
+# capture 示例：停车连拍 → 后台识别 → 上报。
+#
+# 需要先把各方向标定跑完（move/turn 仍走标定曲线）。capture 本身不需要标定。
+# 运行：
+#   rosrun open_ring_car vision_worker.py          # 终端 A
+#   roslaunch open_ring_car route.launch route:="$(rospack find open_ring_car)/config/report_route.example.yaml"
+#
+# 拍完即走：识别与上报由 worker 在后台完成，不影响路线节奏。
+
+steps:
+  # 路口：连续三帧绿灯才放行（与 vision_route.yaml 一致）
+  - type: wait_for_green
+    stable_frames: 3
+    timeout_s: 60
+    confidence: 0.4
+    roi: [0, 0, 1, 1]
+
+  - {type: move, direction: forward, distance_m: 1.0}
+
+  # A 街区：分两批拍同一站点，worker 合并投票后只上报一次
+  - type: capture
+    station: A街区
+    task: crowd
+    shots: 6
+    interval_s: 0.3
+
+  - {type: move, direction: forward, distance_m: 0.8}
+
+  - type: capture
+    station: A街区
+    task: crowd
+    shots: 6
+    final: true
+
+  # 分岔口：禁行牌左右判断（复用 models/jinzhi.pt）
+  - type: capture
+    station: 分岔口
+    task: sign
+    shots: 4
+    confidence: 0.4
+    roi: [0.0, 0.2, 1.0, 0.9]
+    final: true
+
+  # 停车位：近距离各拍一批，提升车牌识别率
+  - {type: turn, angle_deg: -90}
+
+  - type: capture
+    station: 1号停车位
+    task: plate
+    shots: 5
+    final: true
+
+  - {type: move, direction: forward, distance_m: 0.5}

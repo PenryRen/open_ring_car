@@ -1,0 +1,63 @@
+# ai_car 统一感知部署 —— 直接依赖（版本为实测可用的组合）
+#
+# ⚠️ 两个包不能直接 `pip install -r` 装全，必须走各自的专用源：
+#
+#   1) torch / torchvision 用 cu126 轮子（与 paddle 的 CUDA 12.6 对齐，
+#      否则 nvidia-* 库会一半 12.4 一半 12.6 打架）：
+#        pip install torch==2.6.0+cu126 torchvision==0.21.0+cu126 \
+#                    --index-url https://download.pytorch.org/whl/cu126
+#
+#   2) paddlepaddle-gpu 必须 --no-deps 装，否则它会强行把
+#      nvidia-nccl-cu12 从 torch 要的 2.21.5 升到 2.25.1，pip 直接
+#      ResolutionImpossible。单卡推理从不走 nccl，保持 2.21.5 没有任何影响：
+#        pip install paddlepaddle-gpu==3.3.1 --no-deps \
+#                    -i https://www.paddlepaddle.org.cn/packages/stable/cu126/
+#        pip install -r requirements.txt   # 剩下的公共依赖
+#
+# 3) 装完确认 GPU 可见（预期 Paddle 打印 Compute Capability 6.1 / Runtime API 12.6）：
+#      python -c "import torch,os;os.environ.setdefault('FLAGS_enable_pir_api','0');\
+#                 import paddle;print(torch.cuda.get_device_name(0),\
+#                 paddle.device.get_device())"
+
+# ---- 推理框架 ----
+torch==2.6.0+cu126
+torchvision==0.21.0+cu126
+ultralytics==8.4.153
+ultralytics-thop==2.1.6
+paddlepaddle-gpu==3.3.1
+
+# ---- paddle 3.3.1 的非冲突依赖（--no-deps 装 paddle 后需手工补）----
+httpx==0.28.1
+opt-einsum==3.3.0
+safetensors==0.8.0
+protobuf==7.36.2
+nvidia-cuda-cccl-cu12==12.6.77
+nvidia-cufile-cu12==1.11.1.6
+
+# ---- nvidia 运行库（torch 与 paddle 共用的部分）----
+# nvidia-nccl-cu12 保持 torch 的 pin，**不要**升到 paddle 要的 2.25.1
+nvidia-nccl-cu12==2.21.5
+nvidia-cuda-runtime-cu12==12.6.77
+nvidia-cudnn-cu12==9.5.1.17
+nvidia-cublas-cu12==12.6.4.1
+
+# ---- 图像 / 数值 ----
+opencv-python==5.0.0.93
+numpy==2.2.6
+pillow==12.3.0
+scipy==1.15.3
+scikit-image==0.25.2
+matplotlib==3.10.9
+polars==1.44.2
+
+# ---- PaddleDetection 车牌链路依赖 ----
+pyclipper==1.4.0       # vehicleplate_postprocess.unclip() 要用
+shapely==2.1.2         # 多边形裁剪
+pyyaml==6.0.3          # 读 infer_cfg_ppvehicle.yml
+tqdm==4.70.1           # 进度条
+
+# ---- 注意：imgaug 只被 vendor/python/preprocess.py 的 CULaneResize 用到（车道线，非本链路）----
+# imgaug 0.4.0 在 numpy>=2 上 import 就会崩（np.sctypes 已被移除），
+# 所以本地已把它的 import 改成 CULaneResize 内部惰性导入。
+# 不装 imgaug 也能跑车辆/车牌/人员/红绿灯全链路；装了也只是保留完整性。
+# imgaug==0.4.0

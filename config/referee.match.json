@@ -1,0 +1,13 @@
+{
+  "base_url": "http://192.168.1.100:8080",
+  "team": "这里填比赛队伍名",
+  "timeout": 6.0,
+  "retries": 2,
+  "retry_backoff": 0.5,
+  "queue_size": 128,
+  "jpeg_quality": 85,
+  "max_images": 4,
+  "strict_tasks": true,
+  "trust_env": false,
+  "quiet": false
+}

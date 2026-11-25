@@ -1,0 +1,13 @@
+{
+  "base_url": "http://127.0.0.1:18080",
+  "team": "本地调试战队",
+  "timeout": 3.0,
+  "retries": 2,
+  "retry_backoff": 0.5,
+  "queue_size": 128,
+  "jpeg_quality": 85,
+  "max_images": 4,
+  "strict_tasks": true,
+  "trust_env": false,
+  "quiet": false
+}

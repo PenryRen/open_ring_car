@@ -105,6 +105,58 @@ def calibrated_row(cfg, records, direction):
     return row
 
 
+CAPTURE_TASKS = frozenset(('crowd', 'plate', 'sign', 'fire', 'ebike',
+                           'trash', 'meter'))
+
+
+def plan_capture(step):
+    """``capture`` 只停车连拍并写文件队列，不产生运动，因此不需要标定预检。"""
+    options = {'type', 'station', 'task', 'shots', 'interval_s',
+               'confidence', 'roi', 'final', 'timeout_s'}
+    if set(step) - options:
+        raise ValueError('capture 步骤含未知字段')
+
+    station = step.get('station')
+    if not isinstance(station, str) or not re.fullmatch(r'[\w-]{1,64}', station):
+        raise ValueError('station 需要 1-64 位字母、数字、汉字、下划线或连字符')
+
+    task = step.get('task', 'crowd')
+    if task not in CAPTURE_TASKS:
+        raise ValueError('未知 capture 任务: %s' % task)
+
+    shots = step.get('shots', 5)
+    if type(shots) is not int or not 1 <= shots <= 12:
+        raise ValueError('shots 需要 1-12 的整数')
+
+    interval = number(step.get('interval_s', 0.3))
+    if not 0.1 <= interval <= 1.0:
+        raise ValueError('interval_s 需要在 0.1-1.0 秒之间')
+
+    final = step.get('final', False)
+    if type(final) is not bool:
+        raise ValueError('final 只能是 true 或 false')
+
+    result = dict(station=station, task=task, shots=shots,
+                  interval_s=interval, final=final,
+                  confidence=positive(step.get('confidence', 0.4)),
+                  timeout_s=positive(step.get('timeout_s',
+                                              shots * interval + 5.0)))
+    if result['confidence'] > 1:
+        raise ValueError('confidence 必须在 (0, 1] 内')
+
+    if task == 'sign':
+        roi = step.get('roi', [0, 0, 1, 1])
+        if not isinstance(roi, list) or len(roi) != 4:
+            raise ValueError('roi 需要 [左, 上, 右, 下] 四个坐标')
+        x1, y1, x2, y2 = map(number, roi)
+        if not (0 <= x1 < x2 <= 1 and 0 <= y1 < y2 <= 1):
+            raise ValueError('roi 必须是归一化坐标范围内的非空矩形')
+        result['roi'] = roi
+    elif 'roi' in step:
+        raise ValueError('只有 sign 任务支持 roi')
+    return result
+
+
 def plan_visual(step, cfg, records):
     kind = step['type']
     options = {'type', 'timeout_s', 'stable_frames', 'confidence'}
@@ -163,6 +215,9 @@ def plan(steps, cfg, records):
             kind = step['type']
             if kind in ('decide', 'wait_for_green'):
                 actions.append((kind, plan_visual(step, cfg, records)))
+                continue
+            if kind == 'capture':
+                actions.append(('capture', plan_capture(step)))
                 continue
             if kind == 'photo' and set(step) <= {'type', 'name'}:
                 name = step.get('name', 'photo')

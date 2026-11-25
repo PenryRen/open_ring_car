@@ -13,4 +13,5 @@
   <exec_depend>python3-opencv</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>python3-rospkg</exec_depend>
+  <exec_depend>python3-requests</exec_depend>
 </package>

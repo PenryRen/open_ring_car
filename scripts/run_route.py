@@ -13,6 +13,8 @@ from sensor_msgs.msg import Image
 
 from open_ring_car.model import plan, read_yaml
 from open_ring_car.minimum_turn import correction_pulses
+from open_ring_car.perception.config import load_vision_config
+from open_ring_car.perception.jobs import JobWriter
 from open_ring_car.robot import Drive, Feedback, HeadingControl, settings
 from open_ring_car.vision import Detector, WEIGHTS
 
@@ -131,6 +133,42 @@ def stationary_observation(kind, step, cfg, drive, bridge, detector):
     raise rospy.ROSInterruptException('节点已关闭')
 
 
+def capture_burst(drive, bridge, cfg, writer, index, step):
+    """停车连拍并写队列。拍完立即返回，推理与上报交给后台 worker。"""
+    drive.hold(Twist(), cfg['settle_s'])
+    frames = CameraFrames(rospy.Time(0), cfg['sensor_timeout_s'])
+    sub = rospy.Subscriber(cfg['camera_topic'], Image, frames.receive,
+                           queue_size=1, buff_size=2**24)
+    folder = writer.begin(index, step)
+    saved = 0
+    last = None
+    try:
+        deadline = time.monotonic() + step['timeout_s']
+        while (saved < step['shots'] and time.monotonic() < deadline
+               and not rospy.is_shutdown()):
+            _, msg = frames.snapshot()
+            if msg is None or msg is last:
+                drive.hold(Twist(), 0.02)
+                continue
+            last = msg
+            if not writer.save(folder, bridge, msg, saved + 1):
+                drive.hold(Twist(), 0.05)
+                continue
+            saved += 1
+            if saved < step['shots']:
+                drive.hold(Twist(), step['interval_s'])
+    finally:
+        sub.unregister()
+
+    if saved:
+        target = writer.commit(folder, index, step, saved)
+        rospy.loginfo('步骤 %d 已写入 %d 张照片: %s', index, saved, target.name)
+        return target
+    writer.abort(folder)
+    rospy.logwarn('步骤 %d 未取到可用图像，跳过上报', index)
+    return None
+
+
 def main():
     rospy.init_node('open_ring_route', anonymous=True)
     parser = argparse.ArgumentParser()
@@ -148,7 +186,7 @@ def main():
         limit = cfg.get('max_turn_corrections', 8)
         if type(limit) is not int or limit < 1:
             raise ValueError('max_turn_corrections 必须为正整数')
-    if 'photo' in kinds or kinds.intersection(WEIGHTS):
+    if 'photo' in kinds or kinds.intersection(WEIGHTS) or 'capture' in kinds:
         from cv_bridge import CvBridge
         bridge = CvBridge()
     if 'photo' in kinds:
@@ -158,8 +196,20 @@ def main():
     detectors = {kind: Detector(kind, package / 'models') for kind in WEIGHTS if kind in kinds}
     drive.ready()
     run = uuid4().hex[:12]
+
+    writer = None
+    if 'capture' in kinds:
+        vision_cfg = load_vision_config(package=package)
+        if not vision_cfg['enabled']:
+            rospy.logwarn('vision.yaml 已关闭 enabled，capture 步骤将被跳过')
+        else:
+            writer = JobWriter(vision_cfg, run)
+            rospy.loginfo('证据目录: %s', writer.root)
+
     pending = list(reversed(actions))
     index = 0
+    status = 'done'
+    detail = ''
     try:
         heading = (HeadingControl(drive, Feedback(cfg, True), pulses, limit)
                    if 'turn' in kinds else None)
@@ -181,6 +231,11 @@ def main():
                     rospy.loginfo('步骤 %d 确认: %s', index, label)
                     if kind == 'decide':
                         pending.extend(reversed(value['branches'][label]))
+            elif kind == 'capture':
+                if writer is None:
+                    rospy.logwarn('视觉上报未启用，跳过 capture: %s', value['station'])
+                    continue
+                capture_burst(drive, bridge, cfg, writer, index, value)
             elif kind == 'photo':
                 drive.hold(Twist(), cfg['settle_s'])
                 try:
@@ -197,8 +252,14 @@ def main():
                 heading.turn(*value)
             else:
                 drive.move(kind, value, heading.check if heading else None)
+    except BaseException as exc:
+        status = 'failed'
+        detail = '%s: %s' % (type(exc).__name__, exc)
+        raise
     finally:
         drive.stop()
+        if writer is not None:
+            writer.finish_run(status, detail)
 
 
 if __name__ == '__main__':

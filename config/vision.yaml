@@ -1,0 +1,65 @@
+# 视觉识别与裁判上报配置。路线节点与 vision_worker 共用这一份。
+
+enabled: true
+
+# capture 步骤拍完就继续走；照片和 job 落在下面这个目录，由 worker 后台消费。
+evidence_dir: ~/.ros/open_ring_car/evidence
+
+# 旧运行目录的保留天数，worker 启动时清理。0 表示不清理。
+retention_days: 7
+
+# 同一 station 静默多少秒后强制聚合上报（防止漏配 final）。
+station_quiet_s: 8.0
+
+# 有效帧少于该数量时一律判定不可信，只留档不上报。
+min_valid_frames: 3
+
+# aicar = 真实模型；fake = 不加载模型，仅供本机验证链路。
+backend: aicar
+
+# 单帧质量门控：模糊 / 过曝 / 重复帧会被丢弃。全部不合格时回退使用全部帧。
+quality:
+  enabled: true
+  min_sharpness: 60.0
+  min_mean: 35.0
+  max_mean: 225.0
+  dedup_hamming: 1
+
+# 多帧投票阈值。调高更保守，调低更容易上报。
+aggregate:
+  # 人群：众数票占比达到该值即视为稳定
+  people_consensus: 0.6
+  # 人群：各帧总人数极差不超过该值也视为稳定（容忍 1 人的抖动）
+  people_total_spread: 1
+  # 车牌：至少这么多票
+  plate_min_votes: 2
+  # 车牌：冠军票占全部处理帧的比例
+  plate_consensus: 0.5
+  # 车牌：冠军票至少是亚军的倍数
+  plate_margin: 2.0
+  # 禁行牌：冠军票占比
+  sign_consensus: 0.6
+  # true = 结论不稳定也上报（extra 会注明），默认 false 只留档
+  report_low_confidence: false
+
+vision:
+  # 相对包根目录；也可以写绝对路径
+  algorithm: vision/ai_car_algorithm.py
+  weights_dir: vision/models
+  yolo_device: cpu
+  paddle_device: cpu
+  threads: 2
+
+# 裁判机参数，字段与 referee.RefereeSettings 一致。
+# 现场切换配置用 tools/use_referee.py match，或直接改这里再重启 worker。
+report:
+  base_url: http://127.0.0.1:18080
+  team: 本地调试战队
+  timeout: 6.0
+  retries: 2
+  retry_backoff: 0.5
+  queue_size: 128
+  jpeg_quality: 85
+  max_images: 4
+  strict_tasks: true
+  trust_env: false

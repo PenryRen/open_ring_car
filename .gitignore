@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+
+# 视觉权重体积大，用 tools/sync_vision.py --with-models 或 AICAR_WEIGHTS_DIR 提供
+vision/models/
+vision/models.zip
+vision/models.tar.gz
+
+# 本地运行产物
+maps/
+*.log

@@ -89,3 +89,95 @@ roslaunch open_ring_car route.launch route:="$(rospack find open_ring_car)/confi
 - `decide.timeout_s` 是选路的总等待时间（默认 15 秒）。到期仍未确认牌位，包括相机断流时，执行一次默认动作，然后继续公共路线。可填 `default_angle_deg: -90` 右转 90°，正值左转，0 表示直接继续；也可用 `default_branch: sign_right` 执行对应分支的全部步骤。两个字段只能选一个，均省略时默认执行 `sign_left` 分支。默认转角也须通过标定预检。
 - `wait_for_green.timeout_s` 是相机连续断流的时限（默认 60 秒）。停车后一直没有新帧，或距最后一张有效新帧达到该时限，小车就继续下一步。每张有效新帧都会重置断流计时，即使画面里是红灯、黄灯或没有灯。持续收到这类画面时，小车会一直等绿灯。
 - 两个步骤均可设置 `confidence`（默认 0.4）。识别期间保持零速。只使用停车后时间戳递增且未过期的图像，过期阈值取 `motion.yaml` 的 `sensor_timeout_s`。拍照步骤等候新帧 3 秒后仍未收到，会记录并跳过该张照片。推理或底盘控制发生错误时仍会停车并报告错误。
+
+## 裁判机上报与本地联调
+
+包内自带**不依赖 ROS** 的上报客户端 `open_ring_car.referee`（只依赖 `requests`）、本地模拟裁判机和配置档切换脚本，没有真实裁判机也能把上报链路完整跑通。
+
+```bash
+# 一条命令：起模拟裁判机 → 自检 + 单图 + 多图上报 → 校验落盘 → 关进程
+bash tools/test_referee_local.sh --with-negative
+```
+
+分终端手动跑：
+
+```bash
+# 终端 1：模拟裁判机，浏览器打开 http://127.0.0.1:18080/ 看收件箱
+python3 tools/mock_judge.py --port 18080 --team 本地调试战队
+
+# 终端 2：切到本地配置（写入 ~/.config/referee/config.json）
+python3 tools/use_referee.py local
+PYTHONPATH=src python3 -m open_ring_car.referee selftest
+```
+
+模拟机只依赖标准库，实现 `POST /api/hello`、`POST /api/report`（`multipart/form-data` 与 `urlencoded` 都接受）、收件箱页面 `/`、`/api/reports`、`/api/health` 和证据图 `/images/<file>`；队伍名不一致或裁判台锁定返回 403，未知 `task` 返回 400，与真实裁判机语义一致。`--fail-first N`、`--slow SEC`、`--lock`、`--team` 可注入失败，用来验证客户端重试、超时与拒绝处理。
+
+比赛现场只换配置：
+
+```bash
+python3 tools/use_referee.py match      # config/referee.match.json
+python3 tools/use_referee.py --show     # 查看当前生效配置
+```
+
+`config/referee.match.json` 需要改两处：`base_url` 改成现场裁判机地址，`team` 改成报名队伍名。也可用环境变量临时覆盖而不改文件：
+
+```bash
+REFEREE_URL=http://10.20.0.5:8080 REFEREE_TEAM=我们的队伍 \
+  PYTHONPATH=src python3 -m open_ring_car.referee hello
+```
+
+命令行附带 `hello`、`report`、`selftest` 三个子命令，参数为 `--url`、`--team`、`--timeout`、`--retries`、`--config`、`--quiet`。单次最多 `max_images`（默认 4，裁判机上限 9）张证据图。模拟机数据默认落在 `~/.ros/open_ring_car/mock_judge/`（`reports.jsonl` + `images/`）。完整说明与排障表见 [裁判机本地联调](docs/裁判机本地联调.md)。
+
+## 视觉识别与后方上报
+
+识别不占用行车时间：路线里的 `capture` 步骤只负责**停车连拍几张照片就继续走**，
+推理、多帧投票和上报由独立的 worker 进程在后台完成，两者只通过目录里的任务文件交换。
+
+```yaml
+- type: capture
+  station: A街区
+  task: crowd        # crowd / plate / sign
+  shots: 6
+  interval_s: 0.3
+- {type: move, direction: forward, distance_m: 0.8}
+- type: capture
+  station: A街区
+  task: crowd
+  shots: 6
+  final: true        # 同一站点两批照片合并投票后只上报一次
+```
+
+启动 worker（独立 Python 环境，需要 torch/ultralytics）：
+
+```bash
+rosrun open_ring_car vision_worker.py
+# 或
+python3 scripts/vision_worker.py --config "$(rospack find open_ring_car)/config/vision.yaml"
+```
+
+`capture` 不产生运动，因此**不需要方向标定**；`move`/`turn` 仍走原有标定曲线。
+误差控制分四层：单帧质量门控（模糊/过曝/dHash 去重）、单次停车连拍、同一站点多批
+照片合并投票、结论稳定度门槛。不稳定结论默认只留档不上报，可在
+`config/vision.yaml` 的 `aggregate.report_low_confidence` 打开。
+
+路线结束（`ROUTE_DONE`）后 worker 处理完队列再退出。每个站的投票过程写入
+`~/.ros/open_ring_car/evidence/<run_id>/stations/<站点>__<任务>.json`，
+上报账本在 `reports.jsonl`。
+
+视觉代码用 `tools/sync_vision.py` 从 Ros2_Car 同步（默认不含权重）：
+
+```bash
+python3 tools/sync_vision.py --source ~/jupyter/ai_car/Ros2_Car/vision
+AICAR_WEIGHTS_DIR=/已有权重目录 python3 scripts/vision_worker.py
+```
+
+完整字段表、阈值说明、排障见 [视觉流水线](docs/视觉流水线.md)；示例路线见
+`config/report_route.example.yaml`。
+
+验证：
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v        # 单测
+PYTHON=~/miniconda3/envs/aicar/bin/python \
+  bash tools/test_pipeline_local.sh                              # 端到端
+```
